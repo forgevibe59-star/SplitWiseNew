@@ -10,10 +10,19 @@ from app.api.deps import get_current_user
 from app.db.session import get_db
 from app.models.entities import Expense, User
 from app.schemas.api_types import ExpenseCreate, ExpenseUpdate
-from app.services.access import group_ids_for_user, require_group_member
+from app.services.access import group_ids_for_user, require_group_admin
 from app.services.serialize import expense_out
 
 router = APIRouter()
+
+
+def _normalize_reminder_days(days: list[int] | None) -> list[int]:
+    if days is None:
+        return [3, 1, 0]
+    normalized = sorted({int(v) for v in days if int(v) >= 0}, reverse=True)
+    if not normalized:
+        return [0]
+    return normalized
 
 
 @router.get("")
@@ -45,7 +54,7 @@ async def create_expense(
         gid = UUID(body.group_id)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid group_id")
-    await require_group_member(db, current, gid)
+    await require_group_admin(db, current, gid)
     try:
         exp_date = datetime.strptime(body.date, "%Y-%m-%d").date()
     except ValueError:
@@ -59,8 +68,13 @@ async def create_expense(
         split_type=body.split_type,
         splits=splits,
         expense_date=exp_date,
+        due_at=body.due_at,
+        reminder_days=_normalize_reminder_days(body.reminder_days),
+        is_recurring=body.is_recurring,
         currency=body.currency or "₹",
     )
+    if body.due_at and body.due_at.date() < exp_date:
+        raise HTTPException(status_code=400, detail="due_at cannot be before expense date")
     db.add(e)
     await db.flush()
     await db.refresh(e)
@@ -78,7 +92,7 @@ async def update_expense(
     e = r.scalar_one_or_none()
     if not e:
         raise HTTPException(status_code=404, detail="Expense not found")
-    await require_group_member(db, current, e.group_id)
+    await require_group_admin(db, current, e.group_id)
     if body.description is not None:
         e.description = body.description.strip()
     if body.amount is not None:
@@ -96,6 +110,16 @@ async def update_expense(
             raise HTTPException(status_code=400, detail="Invalid date")
     if body.currency is not None:
         e.currency = body.currency
+    if body.due_at is not None:
+        e.due_at = body.due_at
+    if body.reminder_days is not None:
+        e.reminder_days = _normalize_reminder_days(body.reminder_days)
+    if body.status is not None:
+        e.status = body.status
+    if body.is_recurring is not None:
+        e.is_recurring = body.is_recurring
+    if e.due_at and e.due_at.date() < e.expense_date:
+        raise HTTPException(status_code=400, detail="due_at cannot be before expense date")
     await db.refresh(e)
     return expense_out(e)
 
@@ -110,6 +134,6 @@ async def delete_expense(
     e = r.scalar_one_or_none()
     if not e:
         raise HTTPException(status_code=404, detail="Expense not found")
-    await require_group_member(db, current, e.group_id)
+    await require_group_admin(db, current, e.group_id)
     await db.delete(e)
     return None

@@ -8,10 +8,19 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Loader2, Mail, Lock, ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useFeatureFlags } from "@/lib/useFeatureFlags";
 
 /** Same artwork as the in-app sidebar — your SplitMate branding. */
 const SPLITMATE_LOGO_URL =
   "https://media.base44.com/images/public/69fae8285d7b354e78a859ab/5dc84bbf0_ChatGPTImageMay6202611_57_11AM.png";
+
+function createNonce() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  const rand = Math.random().toString(36).slice(2);
+  return `nonce_${Date.now()}_${rand}`;
+}
 
 function GoogleIcon({ className }) {
   return (
@@ -55,21 +64,37 @@ function IconInput({ id, type, icon: Icon, value, onChange, autoComplete }) {
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { isAuthenticated, isLoadingAuth, checkUserAuth } = useAuth();
+  const { isAuthenticated, isLoadingAuth, checkUserAuth, user } = useAuth();
+  const { googleAuth } = useFeatureFlags();
   const [view, setView] = useState("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  const googleRedirectUri =
+    import.meta.env.VITE_GOOGLE_REDIRECT_URI || `${window.location.origin}/auth/google/callback`;
 
   useEffect(() => {
     if (!isLoadingAuth && isAuthenticated) {
       navigate(location.state?.from || "/", { replace: true });
     }
-  }, [isAuthenticated, isLoadingAuth, navigate, location.state]);
+  }, [isAuthenticated, isLoadingAuth, navigate, location.state, user]);
 
   const handleGoogle = () => {
-    toast.info("Google sign-in is not connected yet. Please use email and password.");
+    if (!googleClientId) {
+      toast.error("Google sign-in is not configured. Missing client ID.");
+      return;
+    }
+    const oauthUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    oauthUrl.searchParams.set("client_id", googleClientId);
+    oauthUrl.searchParams.set("redirect_uri", googleRedirectUri);
+    oauthUrl.searchParams.set("response_type", "id_token");
+    oauthUrl.searchParams.set("response_mode", "fragment");
+    oauthUrl.searchParams.set("scope", "openid email profile");
+    oauthUrl.searchParams.set("prompt", "select_account");
+    oauthUrl.searchParams.set("nonce", createNonce());
+    window.location.assign(oauthUrl.toString());
   };
 
   const handleSignIn = async (e) => {
@@ -82,7 +107,7 @@ export default function Login() {
     try {
       await api.auth.login(email.trim(), password);
       toast.success("Signed in");
-      await checkUserAuth();
+      const currentUser = await checkUserAuth();
       navigate(location.state?.from || "/", { replace: true });
     } catch (err) {
       toast.error(err.message || "Sign in failed");
@@ -161,21 +186,25 @@ export default function Login() {
             </div>
 
             <div className="mt-8 space-y-4">
-              <Button
-                type="button"
-                variant="outline"
-                className="h-11 w-full rounded-lg border-slate-200 bg-white font-medium text-slate-700 hover:bg-slate-50"
-                onClick={handleGoogle}
-              >
-                <GoogleIcon className="h-5 w-5 shrink-0" />
-                Continue with Google
-              </Button>
+              {googleAuth && googleClientId ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11 w-full rounded-lg border-slate-200 bg-white font-medium text-slate-700 hover:bg-slate-50"
+                    onClick={handleGoogle}
+                  >
+                    <GoogleIcon className="h-5 w-5 shrink-0" />
+                    Continue with Google
+                  </Button>
 
-              <div className="flex items-center gap-3 py-1">
-                <span className="h-px flex-1 bg-slate-200" />
-                <span className="text-xs font-medium uppercase tracking-wide text-slate-400">Or</span>
-                <span className="h-px flex-1 bg-slate-200" />
-              </div>
+                  <div className="flex items-center gap-3 py-1">
+                    <span className="h-px flex-1 bg-slate-200" />
+                    <span className="text-xs font-medium uppercase tracking-wide text-slate-400">Or</span>
+                    <span className="h-px flex-1 bg-slate-200" />
+                  </div>
+                </>
+              ) : null}
 
               <form onSubmit={handleSignIn} className="space-y-4">
                 <div className="space-y-2">

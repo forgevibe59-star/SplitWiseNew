@@ -99,6 +99,8 @@ export default function Expenses() {
                   <p className="text-xs text-muted-foreground mt-0.5">
                     {group?.name || "Unknown group"} • Paid by {getName(expense.paid_by)}
                     {expense.date && ` • ${format(new Date(expense.date), "MMM d")}`}
+                    {expense.due_at && ` • Due ${format(new Date(expense.due_at), "MMM d, HH:mm")}`}
+                    {expense.status && ` • ${expense.status}`}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">

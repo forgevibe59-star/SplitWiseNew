@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -5,9 +6,22 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
 
-from app.api.routes import auth, expenses, groups, health, settlements
+from app.api.routes import (
+    auth,
+    expenses,
+    groups,
+    health,
+    mobile_console,
+    notifications,
+    platform_console,
+    public_settings,
+    recurring,
+    settlements,
+)
+from app.core.config import settings
 from app.db.errors import is_password_authentication_failed
 from app.db.session import init_db
+from app.services.scheduler import scheduler_loop
 
 try:
     from asyncpg.exceptions import InvalidPasswordError as AsyncPgInvalidPassword
@@ -24,6 +38,8 @@ _DB_AUTH_DETAIL = (
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    stop_event = asyncio.Event()
+    scheduler_task = asyncio.create_task(scheduler_loop(stop_event))
     try:
         await init_db()
     except Exception as exc:  # noqa: BLE001 — allow API to start if Postgres is down
@@ -31,26 +47,34 @@ async def lifespan(app: FastAPI):
 
         logging.getLogger("uvicorn.error").warning("Database init skipped: %s", exc)
     yield
+    stop_event.set()
+    await scheduler_task
 
 
 app = FastAPI(title="SplitMate API", version="0.1.0", lifespan=lifespan)
 
+def _parse_cors_origins(raw: str) -> list[str]:
+    return [origin.strip() for origin in raw.split(",") if origin.strip()]
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://127.0.0.1:5173",
-        "http://localhost:5173",
-    ],
+    allow_origins=_parse_cors_origins(settings.cors_origins),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 app.include_router(health.router, prefix="/api", tags=["health"])
+app.include_router(public_settings.router, prefix="/api/public", tags=["public"])
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(groups.router, prefix="/api/groups", tags=["groups"])
 app.include_router(expenses.router, prefix="/api/expenses", tags=["expenses"])
 app.include_router(settlements.router, prefix="/api/settlements", tags=["settlements"])
+app.include_router(recurring.router, prefix="/api/recurring-templates", tags=["recurring"])
+app.include_router(notifications.router, prefix="/api/notifications", tags=["notifications"])
+app.include_router(platform_console.router, prefix="/api/ops", tags=["ops"])
+app.include_router(mobile_console.router, prefix="/api/ops", tags=["ops"])
 
 
 @app.exception_handler(DBAPIError)

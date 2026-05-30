@@ -10,6 +10,33 @@ import { Loader2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { useFeatureFlags } from "@/lib/useFeatureFlags";
+
+function toDateTimeLocalValue(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function toIsoWithLocalOffset(localDateTime) {
+  if (!localDateTime) return null;
+  const date = new Date(localDateTime);
+  if (Number.isNaN(date.getTime())) return null;
+  const tzo = -date.getTimezoneOffset();
+  const sign = tzo >= 0 ? "+" : "-";
+  const pad = (n) => String(Math.floor(Math.abs(n))).padStart(2, "0");
+  const hh = pad(tzo / 60);
+  const mm = pad(tzo % 60);
+  const yyyy = date.getFullYear();
+  const mon = pad(date.getMonth() + 1);
+  const dd = pad(date.getDate());
+  const h = pad(date.getHours());
+  const m = pad(date.getMinutes());
+  const s = pad(date.getSeconds());
+  return `${yyyy}-${mon}-${dd}T${h}:${m}:${s}${sign}${hh}:${mm}`;
+}
 
 export default function AddExpenseDialog({ open, onOpenChange, group, editExpense }) {
   const [description, setDescription] = useState("");
@@ -18,8 +45,13 @@ export default function AddExpenseDialog({ open, onOpenChange, group, editExpens
   const [splitType, setSplitType] = useState("equal");
   const [customSplits, setCustomSplits] = useState({});
   const [date, setDate] = useState(format(new Date(), "yyyy-MM-dd"));
+  const [dueAt, setDueAt] = useState("");
+  const [reminderDays, setReminderDays] = useState("3,1,0");
+  const [isRecurring, setIsRecurring] = useState(false);
+  const [frequency, setFrequency] = useState("monthly");
   const [saving, setSaving] = useState(false);
   const queryClient = useQueryClient();
+  const { recurringExpenses } = useFeatureFlags();
 
   useEffect(() => {
     if (editExpense) {
@@ -29,6 +61,9 @@ export default function AddExpenseDialog({ open, onOpenChange, group, editExpens
       setSplitType(editExpense.split_type || "equal");
       setCustomSplits(editExpense.splits || {});
       setDate(editExpense.date || format(new Date(), "yyyy-MM-dd"));
+      setDueAt(toDateTimeLocalValue(editExpense.due_at));
+      setReminderDays((editExpense.reminder_days || [3, 1, 0]).join(","));
+      setIsRecurring(Boolean(editExpense.is_recurring));
     } else {
       setDescription("");
       setAmount("");
@@ -36,6 +71,10 @@ export default function AddExpenseDialog({ open, onOpenChange, group, editExpens
       setSplitType("equal");
       setCustomSplits({});
       setDate(format(new Date(), "yyyy-MM-dd"));
+      setDueAt("");
+      setReminderDays("3,1,0");
+      setIsRecurring(false);
+      setFrequency("monthly");
     }
   }, [editExpense, open, group]);
 
@@ -76,6 +115,9 @@ export default function AddExpenseDialog({ open, onOpenChange, group, editExpens
       split_type: splitType,
       splits,
       date,
+      due_at: toIsoWithLocalOffset(dueAt),
+      reminder_days: reminderDays.split(",").map((v) => Number(v.trim())).filter((v) => Number.isFinite(v) && v >= 0),
+      is_recurring: recurringExpenses && isRecurring,
       currency: group.currency || "₹",
     };
 
@@ -84,6 +126,21 @@ export default function AddExpenseDialog({ open, onOpenChange, group, editExpens
       toast.success("Expense updated");
     } else {
       await api.entities.Expense.create(data);
+      if (recurringExpenses && isRecurring && dueAt) {
+        await api.entities.RecurringTemplate.create({
+          group_id: group.id,
+          title: description.trim(),
+          amount: totalAmount,
+          currency: group.currency || "₹",
+          split_type: splitType,
+          splits,
+          paid_by: paidBy,
+          frequency,
+          next_due_at: new Date(dueAt).toISOString(),
+          reminder_days: data.reminder_days,
+          active: true,
+        });
+      }
       toast.success("Expense added");
     }
 
@@ -122,6 +179,40 @@ export default function AddExpenseDialog({ open, onOpenChange, group, editExpens
             <Label>Date</Label>
             <Input value={date} onChange={(e) => setDate(e.target.value)} type="date" className="mt-1.5" />
           </div>
+          <div>
+            <Label>Due date & time</Label>
+            <Input value={dueAt} onChange={(e) => setDueAt(e.target.value)} type="datetime-local" className="mt-1.5" />
+          </div>
+          <div>
+            <Label>Reminder days (comma separated)</Label>
+            <Input value={reminderDays} onChange={(e) => setReminderDays(e.target.value)} placeholder="3,1,0" className="mt-1.5" />
+          </div>
+          {recurringExpenses ? (
+            <>
+              <div>
+                <Label>Recurring bill?</Label>
+                <Select value={isRecurring ? "yes" : "no"} onValueChange={(v) => setIsRecurring(v === "yes")}>
+                  <SelectTrigger className="mt-1.5"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="no">No</SelectItem>
+                    <SelectItem value="yes">Yes</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {isRecurring ? (
+                <div>
+                  <Label>Frequency</Label>
+                  <Select value={frequency} onValueChange={setFrequency}>
+                    <SelectTrigger className="mt-1.5"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="monthly">Monthly</SelectItem>
+                      <SelectItem value="weekly">Weekly</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
+            </>
+          ) : null}
           <div>
             <Label>Split Type</Label>
             <Tabs value={splitType} onValueChange={setSplitType} className="mt-1.5">

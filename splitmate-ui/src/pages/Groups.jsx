@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Plus, Users, ChevronRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import CreateGroupDialog from "@/components/groups/CreateGroupDialog";
+import { useFeatureFlags } from "@/lib/useFeatureFlags";
 import { format } from "date-fns";
 
 const categoryEmoji = {
@@ -14,6 +15,7 @@ const categoryEmoji = {
 
 export default function Groups() {
   const [showCreate, setShowCreate] = useState(false);
+  const { groupDiscovery } = useFeatureFlags();
 
   const [currentUser, setCurrentUser] = useState(null);
 
@@ -22,10 +24,12 @@ export default function Groups() {
   }, []);
 
   const { data: groups = [], isLoading } = useQuery({
-    queryKey: ["groups", currentUser?.email],
-    queryFn: () => currentUser
-      ? api.entities.Group.filter({ members: currentUser.email }, "-created_date")
-      : [],
+    queryKey: ["groups", currentUser?.email, groupDiscovery],
+    queryFn: () => {
+      if (!currentUser) return [];
+      if (groupDiscovery) return api.entities.Group.discover();
+      return api.entities.Group.filter({ members: currentUser.email });
+    },
     enabled: !!currentUser,
   });
 

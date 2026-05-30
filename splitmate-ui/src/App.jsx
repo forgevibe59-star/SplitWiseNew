@@ -12,7 +12,10 @@ import Groups from "@/pages/Groups";
 import GroupDetail from "@/pages/GroupDetail";
 import Expenses from "@/pages/Expenses";
 import Settlements from "@/pages/Settlements";
+import Payments from "@/pages/Payments";
 import Login from "@/pages/Login";
+import GoogleAuthCallback from "@/pages/GoogleAuthCallback";
+import MaintenanceGate from "@/components/MaintenanceGate";
 
 function ProtectedLayout() {
   const { isLoadingAuth, isLoadingPublicSettings, isAuthenticated, authError } = useAuth();
@@ -52,10 +55,12 @@ function ProtectedLayout() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClientInstance}>
-      <Router>
+      <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <MaintenanceGate>
         <AuthProvider>
           <Routes>
             <Route path="/login" element={<Login />} />
+            <Route path="/auth/google/callback" element={<GoogleAuthCallback />} />
             <Route element={<ProtectedLayout />}>
               <Route element={<AppLayout />}>
                 <Route path="/" element={<Dashboard />} />
@@ -63,12 +68,14 @@ export default function App() {
                 <Route path="/groups/:id" element={<GroupDetail />} />
                 <Route path="/expenses" element={<Expenses />} />
                 <Route path="/settlements" element={<Settlements />} />
+                <Route path="/payments" element={<Payments />} />
               </Route>
               <Route path="*" element={<PageNotFound />} />
             </Route>
           </Routes>
           <Toaster />
         </AuthProvider>
+        </MaintenanceGate>
       </Router>
     </QueryClientProvider>
   );

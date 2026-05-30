@@ -5,8 +5,6 @@ import { HandCoins, ArrowRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { format } from "date-fns";
 import { calculateGroupBalances } from "@/lib/balanceCalculator";
-import BalanceSummary from "@/components/groups/BalanceSummary";
-import { cn } from "@/lib/utils";
 
 export default function Settlements() {
   const [currentUser, setCurrentUser] = useState(null);
@@ -118,6 +116,7 @@ export default function Settlements() {
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {group?.name || "Unknown"} • {s.created_date ? format(new Date(s.created_date), "MMM d, yyyy") : ""}
+                        {` • ${s.confirmation_state || "confirmed"}`}
                       </p>
                     </div>
                     <span className="text-sm font-bold text-emerald-600">₹{s.amount?.toFixed(2)}</span>

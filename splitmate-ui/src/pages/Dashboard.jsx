@@ -7,6 +7,7 @@ import StatCard from "@/components/dashboard/StatCard";
 import RecentActivity from "@/components/dashboard/RecentActivity";
 import { calculateGroupBalances } from "@/lib/balanceCalculator";
 import { Skeleton } from "@/components/ui/skeleton";
+import SystemAnnouncementBanner from "@/components/SystemAnnouncementBanner";
 import { useEffect, useState } from "react";
 
 export default function Dashboard() {
@@ -59,18 +60,6 @@ export default function Dashboard() {
     if (g.member_names) Object.assign(allMemberNames, g.member_names);
   });
 
-  if (isLoading) {
-    return (
-      <div className="p-6 lg:p-10 space-y-8">
-        <Skeleton className="h-8 w-48" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-28 rounded-2xl" />)}
-        </div>
-        <Skeleton className="h-64 rounded-2xl" />
-      </div>
-    );
-  }
-
   return (
     <div className="p-6 lg:p-10 space-y-8 max-w-7xl mx-auto">
       {/* Header */}
@@ -88,6 +77,19 @@ export default function Dashboard() {
         </Link>
       </div>
 
+      <SystemAnnouncementBanner />
+
+      {isLoading ? (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[1, 2, 3, 4].map((i) => (
+              <Skeleton key={i} className="h-28 rounded-2xl" />
+            ))}
+          </div>
+          <Skeleton className="h-64 rounded-2xl" />
+        </>
+      ) : (
+        <>
       {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard title="Total Expenses" value={`₹${totalExpenses.toFixed(2)}`} icon={Wallet} variant="default" />
@@ -140,6 +142,8 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

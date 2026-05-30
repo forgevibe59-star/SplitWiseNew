@@ -38,6 +38,9 @@ export function calculateGroupBalances(expenses, settlements, members) {
 
   // Process settlements
   settlements.forEach((s) => {
+    if (s.confirmation_state && s.confirmation_state !== "confirmed") {
+      return;
+    }
     balances[s.paid_by] = (balances[s.paid_by] || 0) + s.amount;
     balances[s.paid_to] = (balances[s.paid_to] || 0) - s.amount;
   });

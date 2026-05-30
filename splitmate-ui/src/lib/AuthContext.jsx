@@ -24,12 +24,13 @@ export const AuthProvider = ({ children }) => {
         setIsAuthenticated(false);
         setAuthChecked(true);
         setIsLoadingAuth(false);
-        return;
+        return null;
       }
       const currentUser = await api.auth.me();
       setUser(currentUser);
       setIsAuthenticated(true);
       setAuthChecked(true);
+      return currentUser;
     } catch (error) {
       console.error("User auth check failed:", error);
       clearToken();
@@ -42,6 +43,7 @@ export const AuthProvider = ({ children }) => {
           message: "Authentication required",
         });
       }
+      return null;
     } finally {
       setIsLoadingAuth(false);
     }

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2 } from "lucide-react";
+import { Copy, ExternalLink, Loader2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -15,6 +15,7 @@ export default function SettleUpDialog({ open, onOpenChange, group, debts }) {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
+  const [intentUrl, setIntentUrl] = useState("");
   const queryClient = useQueryClient();
 
   const members = group?.members || [];
@@ -27,13 +28,15 @@ export default function SettleUpDialog({ open, onOpenChange, group, debts }) {
     setAmount(String(debt.amount));
   };
 
+  const qrIntentUrl = intentUrl;
+
   const handleSave = async () => {
     if (!paidBy || !paidTo) { toast.error("Select both parties"); return; }
     if (paidBy === paidTo) { toast.error("Can't settle with yourself"); return; }
     if (!amount || parseFloat(amount) <= 0) { toast.error("Enter a valid amount"); return; }
 
     setSaving(true);
-    await api.entities.Settlement.create({
+    const created = await api.entities.Settlement.create({
       group_id: group.id,
       paid_by: paidBy,
       paid_to: paidTo,
@@ -41,8 +44,9 @@ export default function SettleUpDialog({ open, onOpenChange, group, debts }) {
       currency: group.currency || "₹",
       note: note.trim(),
     });
+    setIntentUrl(created.intent_url || "");
 
-    toast.success("Settlement recorded");
+    toast.success("Payment request created");
     queryClient.invalidateQueries({ queryKey: ["settlements"] });
     queryClient.invalidateQueries({ queryKey: ["expenses"] });
     setSaving(false);
@@ -51,7 +55,7 @@ export default function SettleUpDialog({ open, onOpenChange, group, debts }) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Settle Up</DialogTitle>
         </DialogHeader>
@@ -105,6 +109,33 @@ export default function SettleUpDialog({ open, onOpenChange, group, debts }) {
             {saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
             Record Settlement
           </Button>
+          {qrIntentUrl && (
+            <div className="rounded-xl border border-border p-3 space-y-2">
+              <p className="text-sm font-medium">UPI QR</p>
+              <img
+                src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(qrIntentUrl)}`}
+                alt="UPI QR"
+                className="mx-auto rounded-md border border-border"
+              />
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => {
+                    navigator.clipboard.writeText(qrIntentUrl);
+                    toast.success("UPI link copied");
+                  }}
+                >
+                  <Copy className="h-4 w-4 mr-2" /> Copy Link
+                </Button>
+                <Button className="flex-1" asChild>
+                  <a href={qrIntentUrl} target="_blank" rel="noreferrer">
+                    <ExternalLink className="h-4 w-4 mr-2" /> Open UPI
+                  </a>
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>
